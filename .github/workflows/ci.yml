@@ -54,12 +54,27 @@ jobs:
       - name: Run tests
         run: bin/rails test
 
+  # On pushes to main the deploy workflow builds the same closure, so this job
+  # only runs for pull requests. It restores the Nix store that the deploy
+  # saved on main and never saves its own: PR caches are invisible to other
+  # branches and would only crowd out main's.
   nix_build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: nixbuild/nix-quick-install-action@v36
+        with:
+          nix_conf: |
+            keep-outputs = true
+
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'Gemfile.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          save: false
 
       # gemset.nix is generated from Gemfile.lock at build time; the committed
       # copy may lag (Renovate doesn't update it).

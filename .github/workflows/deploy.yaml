@@ -22,6 +22,8 @@ on:
 permissions:
   id-token: write
   contents: read
+  # cache-nix-action purges old Nix store caches.
+  actions: write
 
 concurrency:
   group: deploy
@@ -33,7 +35,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: nixbuild/nix-quick-install-action@v36
+        with:
+          nix_conf: |
+            keep-outputs = true
+
+      # The Nix store from the last deploy: unchanged gems and nixpkgs come
+      # from here instead of being rebuilt. A new cache is saved when the
+      # key changes; older ones are purged. CI's nix_build restores it too.
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'Gemfile.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 3G
+          purge: true
+          purge-prefixes: nix-${{ runner.os }}-
+          purge-created: 0
+          purge-primary-key: never
 
       # gemset.nix is generated from Gemfile.lock at build time; the committed
       # copy may lag (Renovate doesn't update it).
@@ -44,7 +63,7 @@ jobs:
         id: build
         run: |
           set -euo pipefail
-          out=$(nix build .#default --no-link --print-out-paths)
+          out=$(nix build .#default --out-link result --print-out-paths)
           echo "store_path=$out" >> "$GITHUB_OUTPUT"
           echo "built $out"
 
