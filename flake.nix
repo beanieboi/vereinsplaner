@@ -1,7 +1,7 @@
 {
   description = "Vereinsplaner, a Rails application built with Nix for the runtime";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
     { self, nixpkgs }:
@@ -12,6 +12,18 @@
         "aarch64-darwin"
       ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+
+      # .ruby-version names the Ruby (Renovate bumps it); its major and minor
+      # pick the nixpkgs attribute, e.g. ruby_4_0. A bump to a Ruby the pinned
+      # nixpkgs lacks fails here, and passes once flake.lock has caught up.
+      rubyVersion = nixpkgs.lib.trim (builtins.readFile ./.ruby-version);
+      rubyAttr = "ruby_${
+        builtins.replaceStrings [ "." ] [ "_" ] (nixpkgs.lib.versions.majorMinor rubyVersion)
+      }";
+      rubyFor =
+        pkgs:
+        pkgs.${rubyAttr}
+          or (throw ".ruby-version says ${rubyVersion} but the pinned nixpkgs has no ${rubyAttr}; wait for nixpkgs to add it, then update flake.lock");
     in
     {
       # The runtime (ADR 0006, 0007) starts the one executable in $out/bin as a
@@ -20,10 +32,9 @@
       packages = forAll (
         pkgs:
         let
-          ruby = pkgs.ruby_4_0;
+          ruby = rubyFor pkgs;
 
           lib = pkgs.lib;
-          rubyVersion = lib.trim (builtins.readFile ./.ruby-version);
 
           # Gems come from gemset.nix, which CI regenerates from Gemfile.lock
           # before every build (`nix run --inputs-from . nixpkgs#bundix`); run
@@ -98,7 +109,7 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           packages = [
-            pkgs.ruby_4_0
+            (rubyFor pkgs)
             pkgs.bundix
             pkgs.sqlite
           ];

@@ -79,7 +79,7 @@ What the flake builds (`flake.nix`):
 - Precompiled assets, inside the store path. Nothing under the application directory is writable at run time, which is why production caches in memory.
 - One executable, `bin/vereinsplaner`, generated from `bin/runtime-start`. It prepares the SQLite database at `$STATE_DIR/production.sqlite` and starts Puma on `127.0.0.1:$PORT`.
 
-Check the build locally with `nix build` (and on `builder` for x86_64-linux) before pushing. The Ruby version in `.ruby-version` must match `ruby_4_0` in the pinned nixpkgs; the flake fails with a clear message otherwise.
+Check the build locally with `nix build` (and on `builder` for x86_64-linux) before pushing. The Ruby version in `.ruby-version` picks the nixpkgs attribute (4.0.x means `ruby_4_0`) and must match its version in the pinned nixpkgs; the flake fails with a clear message otherwise. A new Ruby minor has to wait until nixpkgs ships it and `flake.lock` is updated.
 
 Operator settings on the VM (see [self-hosted-sqlite-runbook.md](self-hosted-sqlite-runbook.md)):
 
